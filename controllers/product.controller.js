@@ -42,49 +42,57 @@ exports.create = (req, res) => {
  */
 exports.findAll = (req, res) => {
 
-    //Supporting the query param
-    let productName = req.query.name;
-    let minCost = req.query.minCost;
-    let maxCost = req.query.maxCost;
-    let promise;
-    if (productName) {
-        promise = Product.findAll({
-            where: {
-                name: productName
-            }
-        });
-    } else if (minCost && maxCost) {
+    //Supporting the query params
+    let searchName = req.query.search || null;
+    let categoryId = req.query.categoryId ? parseInt(req.query.categoryId) : null;
+    let minPrice = req.query.minPrice ? parseFloat(req.query.minPrice) : null;
+    let maxPrice = req.query.maxPrice ? parseFloat(req.query.maxPrice) : null;
+    let page = req.query.page ? parseInt(req.query.page) : 1;
+    let size = req.query.size ? parseInt(req.query.size) : 10;
 
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost,
-                    [Op.lte]: maxCost
-                }
-            }
-        });
-    }else if(minCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost
-                }
-            }
-        });
-    }else if(maxCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.lte]: maxCost
-                }
-            }
-        });
+    // Input validation with defaults or errors
+    if (page < 1) page = 1;
+    if (size < 1) size = 10;
+
+    const whereClause = {};
+
+    if (searchName) {
+        whereClause.name = { [Op.iLike]: `%${searchName}%` };
     }
-    else {
-        promise = Product.findAll();
+
+    if (categoryId && !isNaN(categoryId)) {
+        whereClause.categoryId = categoryId;
     }
-    promise.then(products => {
-        res.status(200).send(products);
+
+    if (minPrice !== null && maxPrice !== null && !isNaN(minPrice) && !isNaN(maxPrice)) {
+        whereClause.cost = { [Op.between]: [minPrice, maxPrice] };
+    } else if (minPrice !== null && !isNaN(minPrice)) {
+        whereClause.cost = { [Op.gte]: minPrice };
+    } else if (maxPrice !== null && !isNaN(maxPrice)) {
+        whereClause.cost = { [Op.lte]: maxPrice };
+    }
+
+    const offset = (page - 1) * size;
+    const limit = size;
+
+    Product.findAndCountAll({
+        where: whereClause,
+        limit,
+        offset,
+        order: [['id', 'ASC']]
+    }).then(data => {
+        const totalItems = data.count;
+        const products = data.rows;
+        const totalPages = Math.ceil(totalItems / size);
+
+        // Backward-compatible response fields along with pagination metadata
+        res.status(200).send({
+            totalItems,
+            totalPages,
+            currentPage: page,
+            pageSize: size,
+            products: products
+        });
     }).catch(err => {
         res.status(500).send({
             message: "Some Internal error while fetching all the products"
@@ -183,5 +191,3 @@ exports.getProductsUnderCategory = (req, res) => {
     })
 
 }
-
-
