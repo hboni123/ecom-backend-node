@@ -83,6 +83,9 @@ exports.update = (req, res) => {
 exports.getCart = (req, res) => {
 
     Cart.findByPk(req.params.cartId).then(cart => {
+        if (!cart) {
+            return res.status(404).send({ message: "Cart not found" });
+        }
         var cost = 0;
         const productsSelected = [];
         cart.getProducts().then(products => {
@@ -105,8 +108,3 @@ exports.getCart = (req, res) => {
     });
 
 }
-
-
-
-
-
