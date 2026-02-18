@@ -42,49 +42,94 @@ exports.create = (req, res) => {
  */
 exports.findAll = (req, res) => {
 
-    //Supporting the query param
+    // Supporting query params
     let productName = req.query.name;
+    let categoryId = req.query.categoryId;
     let minCost = req.query.minCost;
     let maxCost = req.query.maxCost;
-    let promise;
-    if (productName) {
-        promise = Product.findAll({
-            where: {
-                name: productName
-            }
-        });
-    } else if (minCost && maxCost) {
+    let page = req.query.page;
+    let size = req.query.size;
 
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost,
-                    [Op.lte]: maxCost
-                }
-            }
-        });
-    }else if(minCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost
-                }
-            }
-        });
-    }else if(maxCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.lte]: maxCost
-                }
-            }
-        });
+    // Validation and parsing of pagination params
+    const errors = [];
+
+    if (page !== undefined) {
+        page = parseInt(page);
+        if (isNaN(page) || page < 1) {
+            errors.push("Query parameter 'page' must be a positive integer.");
+        }
     }
-    else {
-        promise = Product.findAll();
+    if (size !== undefined) {
+        size = parseInt(size);
+        if (isNaN(size) || size < 1) {
+            errors.push("Query parameter 'size' must be a positive integer.");
+        }
     }
-    promise.then(products => {
-        res.status(200).send(products);
+    if (minCost !== undefined) {
+        minCost = parseFloat(minCost);
+        if (isNaN(minCost) || minCost < 0) {
+            errors.push("Query parameter 'minCost' must be a non-negative number.");
+        }
+    }
+    if (maxCost !== undefined) {
+        maxCost = parseFloat(maxCost);
+        if (isNaN(maxCost) || maxCost < 0) {
+            errors.push("Query parameter 'maxCost' must be a non-negative number.");
+        }
+    }
+    if (categoryId !== undefined) {
+        categoryId = parseInt(categoryId);
+        if (isNaN(categoryId) || categoryId < 1) {
+            errors.push("Query parameter 'categoryId' must be a positive integer.");
+        }
+    }
+
+    if (errors.length > 0) {
+        res.status(400).send({ message: errors.join(" ") });
+        return;
+    }
+
+    // Build filtering conditions
+    const whereConditions = {};
+    if (productName) {
+        // for search, do a case-insensitive substring match to be more user-friendly
+        whereConditions.name = { [Op.iLike]: `%${productName}%` };
+    }
+    if (categoryId) {
+        whereConditions.categoryId = categoryId;
+    }
+    if (minCost !== undefined && maxCost !== undefined) {
+        whereConditions.cost = {
+            [Op.gte]: minCost,
+            [Op.lte]: maxCost
+        };
+    } else if (minCost !== undefined) {
+        whereConditions.cost = {
+            [Op.gte]: minCost
+        };
+    } else if (maxCost !== undefined) {
+        whereConditions.cost = {
+            [Op.lte]: maxCost
+        };
+    }
+
+    // Pagination default values if not provided
+    const limit = size || 10;
+    const offset = page && page > 0 ? (page - 1) * limit : 0;
+
+    // Query the products with filters and pagination
+    Product.findAndCountAll({
+        where: whereConditions,
+        limit: limit,
+        offset: offset
+    }).then(result => {
+        // Backward compatible: send products array as before plus metadata
+        res.status(200).send({
+            products: result.rows,
+            totalItems: result.count,
+            totalPages: Math.ceil(result.count / limit),
+            currentPage: page ? page : 1
+        });
     }).catch(err => {
         res.status(500).send({
             message: "Some Internal error while fetching all the products"
@@ -183,5 +228,3 @@ exports.getProductsUnderCategory = (req, res) => {
     })
 
 }
-
-
