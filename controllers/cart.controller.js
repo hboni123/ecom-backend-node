@@ -106,7 +106,34 @@ exports.getCart = (req, res) => {
 
 }
 
+/**
+ * Controller to get products with pagination, keeping response backward compatible
+ */
+exports.getProducts = (req, res) => {
+    let page = req.query.page ? parseInt(req.query.page) : null;
+    let limit = req.query.limit ? parseInt(req.query.limit) : null;
 
+    const options = {};
+    if (page !== null && limit !== null && page > 0 && limit > 0) {
+        options.offset = (page - 1) * limit;
+        options.limit = limit;
+    }
 
+    Product.findAll(options).then(products => {
+        // Backward compatible: if no pagination params, return array of products as before
+        if (page === null || limit === null) {
+            return res.status(200).send(products);
+        }
 
-
+        res.status(200).send({
+            page: page,
+            limit: limit,
+            products: products
+        });
+    }).catch(err => {
+        console.log(err.message);
+        res.status(500).send({
+            message: "Internal server error while fetching products"
+        });
+    });
+}

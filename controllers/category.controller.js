@@ -36,24 +36,35 @@ exports.create = (req, res) => {
 }
 
 /**
- * Get a list of all the Categories
+ * Get a list of all the Categories, supports pagination keeping backward compatibility
  */
 exports.findAll = (req, res) => {
 
     //Supporting the query param
     let categoryName = req.query.name;
-    let promise;
+    let page = req.query.page ? parseInt(req.query.page) : null;
+    let limit = req.query.limit ? parseInt(req.query.limit) : null;
+
+    let condition = {};
     if (categoryName) {
-        promise = Category.findAll({
-            where: {
-                name: categoryName
-            }
-        });
-    } else {
-        promise = Category.findAll();
+        condition.where = { name: categoryName };
     }
-    promise.then(categories => {
-        res.status(200).send(categories);
+    if (page !== null && limit !== null && page > 0 && limit > 0) {
+        condition.limit = limit;
+        condition.offset = (page - 1) * limit;
+    }
+
+    Category.findAll(condition).then(categories => {
+        // If no pagination parameters sent, respond with array directly (backward compatible)
+        if (page === null || limit === null) {
+            return res.status(200).send(categories);
+        }
+        // Respond with paginated structure
+        res.status(200).send({
+            page: page,
+            limit: limit,
+            categories: categories
+        });
     }).catch(err => {
         res.status(500).send({
             message: "Some Internal error while fetching all the categories"
