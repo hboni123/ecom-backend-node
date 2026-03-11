@@ -106,7 +106,45 @@ exports.getCart = (req, res) => {
 
 }
 
+/**
+ * Controller to get products with optional pagination
+ * Backward compatible: if page or limit are not provided, return all products as before
+ */
+exports.getProducts = (req, res) => {
+    let page = parseInt(req.query.page);
+    let limit = parseInt(req.query.limit);
 
+    // Validate page and limit, fallback to undefined if invalid
+    if (isNaN(page) || page < 1) {
+        page = undefined;
+    }
+    if (isNaN(limit) || limit < 1) {
+        limit = undefined;
+    }
 
+    const findOptions = {};
+    if (page !== undefined && limit !== undefined) {
+        findOptions.limit = limit;
+        findOptions.offset = (page - 1) * limit;
+    }
 
-
+    Product.findAndCountAll(findOptions).then(result => {
+        // If pagination params provided, include pagination info in response structure 
+        if (page !== undefined && limit !== undefined) {
+            res.status(200).send({
+                totalItems: result.count,
+                totalPages: Math.ceil(result.count / limit),
+                currentPage: page,
+                products: result.rows
+            });
+        } else {
+            // Backward compatible response: just return array of products
+            res.status(200).send(result.rows);
+        }
+    }).catch(err => {
+        console.log(err.message);
+        res.status(500).send({
+            message: "Some internal server error happened"
+        });
+    });
+};

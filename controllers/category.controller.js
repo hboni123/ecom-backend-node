@@ -36,29 +36,56 @@ exports.create = (req, res) => {
 }
 
 /**
- * Get a list of all the Categories
+ * Get a list of all the Categories with optional pagination
+ * Backward compatible: if page or limit are not provided, return all categories as before
  */
 exports.findAll = (req, res) => {
 
     //Supporting the query param
     let categoryName = req.query.name;
-    let promise;
+    let page = parseInt(req.query.page);
+    let limit = parseInt(req.query.limit);
+
+    if (isNaN(page) || page < 1) {
+        page = undefined;
+    }
+    if (isNaN(limit) || limit < 1) {
+        limit = undefined;
+    }
+
+    let whereClause = {};
     if (categoryName) {
-        promise = Category.findAll({
-            where: {
-                name: categoryName
-            }
+        whereClause.name = categoryName;
+    }
+
+    const findOptions = { where: whereClause };
+    if (page !== undefined && limit !== undefined) {
+        findOptions.limit = limit;
+        findOptions.offset = (page - 1) * limit;
+    }
+
+    if (page !== undefined && limit !== undefined) {
+        Category.findAndCountAll(findOptions).then(result => {
+            res.status(200).send({
+                totalItems: result.count,
+                totalPages: Math.ceil(result.count / limit),
+                currentPage: page,
+                categories: result.rows
+            });
+        }).catch(err => {
+            res.status(500).send({
+                message: "Some Internal error while fetching all the categories"
+            })
         });
     } else {
-        promise = Category.findAll();
+        Category.findAll(findOptions).then(categories => {
+            res.status(200).send(categories);
+        }).catch(err => {
+            res.status(500).send({
+                message: "Some Internal error while fetching all the categories"
+            })
+        });
     }
-    promise.then(categories => {
-        res.status(200).send(categories);
-    }).catch(err => {
-        res.status(500).send({
-            message: "Some Internal error while fetching all the categories"
-        })
-    })
 }
 
 /**
