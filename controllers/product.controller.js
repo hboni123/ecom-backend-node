@@ -42,49 +42,83 @@ exports.create = (req, res) => {
  */
 exports.findAll = (req, res) => {
 
-    //Supporting the query param
+    // Supporting the query params
     let productName = req.query.name;
     let minCost = req.query.minCost;
     let maxCost = req.query.maxCost;
+    let page = parseInt(req.query.page);
+    let limit = parseInt(req.query.limit);
+    let offset;
     let promise;
-    if (productName) {
-        promise = Product.findAll({
-            where: {
-                name: productName
-            }
-        });
-    } else if (minCost && maxCost) {
 
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost,
-                    [Op.lte]: maxCost
-                }
-            }
-        });
-    }else if(minCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost
-                }
-            }
-        });
-    }else if(maxCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.lte]: maxCost
-                }
-            }
-        });
+    if (isNaN(page) || page < 1) {
+        page = 1;
     }
-    else {
-        promise = Product.findAll();
+    if (isNaN(limit) || limit < 1) {
+        limit = null; // no limit by default (for backward compatibility)
     }
-    promise.then(products => {
-        res.status(200).send(products);
+    if (limit) {
+        offset = (page - 1) * limit;
+    }
+
+    const whereClause = {};
+    if (productName) {
+        whereClause.name = productName;
+    } 
+    if (minCost && maxCost) {
+        whereClause.cost = {
+            [Op.gte]: minCost,
+            [Op.lte]: maxCost
+        };
+    } else if (minCost) {
+        whereClause.cost = {
+            [Op.gte]: minCost
+        };
+    } else if (maxCost) {
+        whereClause.cost = {
+            [Op.lte]: maxCost
+        };
+    }
+
+    if (Object.keys(whereClause).length > 0) {
+        if (limit) {
+            promise = Product.findAndCountAll({
+                where: whereClause,
+                limit: limit,
+                offset: offset
+            });
+        } else {
+            promise = Product.findAll({
+                where: whereClause
+            });
+        }
+    } else {
+        if (limit) {
+            promise = Product.findAndCountAll({
+                limit: limit,
+                offset: offset
+            });
+        } else {
+            promise = Product.findAll();
+        }
+    }
+
+    promise.then(result => {
+        // Support backward compatibility:
+        // If limit is provided (pagination applied), respond with { totalItems, totalPages, currentPage, products }
+        // If no pagination, respond with array of products (existing behavior)
+        if (limit) {
+            const response = {
+                totalItems: result.count,
+                totalPages: Math.ceil(result.count / limit),
+                currentPage: page,
+                products: result.rows
+            };
+            res.status(200).send(response);
+        } else {
+            // result here is an array (from findAll)
+            res.status(200).send(result);
+        }
     }).catch(err => {
         res.status(500).send({
             message: "Some Internal error while fetching all the products"
@@ -183,5 +217,3 @@ exports.getProductsUnderCategory = (req, res) => {
     })
 
 }
-
-
