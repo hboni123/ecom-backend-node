@@ -38,7 +38,7 @@ exports.create = (req, res) => {
 }
 
 /**
- * Get a list of all the products
+ * Get a list of all the products, supports pagination while keeping backward compatible response
  */
 exports.findAll = (req, res) => {
 
@@ -46,45 +46,49 @@ exports.findAll = (req, res) => {
     let productName = req.query.name;
     let minCost = req.query.minCost;
     let maxCost = req.query.maxCost;
-    let promise;
-    if (productName) {
-        promise = Product.findAll({
-            where: {
-                name: productName
-            }
-        });
-    } else if (minCost && maxCost) {
 
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost,
-                    [Op.lte]: maxCost
-                }
+    let page = req.query.page ? parseInt(req.query.page) : null;
+    let limit = req.query.limit ? parseInt(req.query.limit) : null;
+
+    let condition = {};
+    if (productName) {
+        condition.where = { name: productName };
+    } else if (minCost && maxCost) {
+        condition.where = {
+            cost: {
+                [Op.gte]: minCost,
+                [Op.lte]: maxCost
             }
-        });
-    }else if(minCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost
-                }
+        };
+    } else if (minCost) {
+        condition.where = {
+            cost: {
+                [Op.gte]: minCost
             }
-        });
-    }else if(maxCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.lte]: maxCost
-                }
+        };
+    } else if (maxCost) {
+        condition.where = {
+            cost: {
+                [Op.lte]: maxCost
             }
-        });
+        };
     }
-    else {
-        promise = Product.findAll();
+
+    if (page !== null && limit !== null && page > 0 && limit > 0) {
+        condition.limit = limit;
+        condition.offset = (page - 1) * limit;
     }
-    promise.then(products => {
-        res.status(200).send(products);
+
+    Product.findAll(condition).then(products => {
+        // backward compatible: if pagination params not provided, send array directly
+        if (page === null || limit === null) {
+            return res.status(200).send(products);
+        }
+        res.status(200).send({
+            page: page,
+            limit: limit,
+            products: products
+        });
     }).catch(err => {
         res.status(500).send({
             message: "Some Internal error while fetching all the products"
@@ -183,5 +187,3 @@ exports.getProductsUnderCategory = (req, res) => {
     })
 
 }
-
-
