@@ -106,7 +106,43 @@ exports.getCart = (req, res) => {
 
 }
 
+/**
+ * Controller to get the products with pagination while keeping backward compatibility
+ */
+exports.getProducts = (req, res) => {
+    // Parse page and limit from query, preserve backward compatibility if not provided
+    let page = parseInt(req.query.page, 10);
+    let limit = parseInt(req.query.limit, 10);
 
+    if (isNaN(page) || page <= 0) {
+        page = null;
+    }
+    if (isNaN(limit) || limit <= 0) {
+        limit = null;
+    }
 
+    let options = {};
+    if (page !== null && limit !== null) {
+        options.offset = (page - 1) * limit;
+        options.limit = limit;
+    }
 
-
+    Product.findAll(options).then(products => {
+        // If pagination is applied, respond with paginated data
+        if (page !== null && limit !== null) {
+            res.status(200).send({
+                page: page,
+                limit: limit,
+                products: products
+            });
+        } else {
+            // Backward compatible default behavior: send products array without wrapper
+            res.status(200).send(products);
+        }
+    }).catch(err => {
+        console.log(err.message);
+        res.status(500).send({
+            message: "Some internal server error happened"
+        });
+    });
+};

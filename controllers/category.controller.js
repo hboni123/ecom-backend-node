@@ -36,29 +36,53 @@ exports.create = (req, res) => {
 }
 
 /**
- * Get a list of all the Categories
+ * Get a list of all the Categories with optional pagination while keeping backward compatibility
  */
 exports.findAll = (req, res) => {
 
     //Supporting the query param
     let categoryName = req.query.name;
-    let promise;
-    if (categoryName) {
-        promise = Category.findAll({
-            where: {
-                name: categoryName
-            }
-        });
-    } else {
-        promise = Category.findAll();
+    let page = parseInt(req.query.page, 10);
+    let limit = parseInt(req.query.limit, 10);
+
+    if (isNaN(page) || page <= 0) {
+        page = null;
     }
-    promise.then(categories => {
-        res.status(200).send(categories);
-    }).catch(err => {
-        res.status(500).send({
-            message: "Some Internal error while fetching all the categories"
+    if (isNaN(limit) || limit <= 0) {
+        limit = null;
+    }
+
+    let whereCondition = {};
+    if (categoryName) {
+        whereCondition.name = categoryName;
+    }
+
+    let queryOptions = {
+        where: whereCondition
+    };
+
+    if (page !== null && limit !== null) {
+        queryOptions.offset = (page - 1) * limit;
+        queryOptions.limit = limit;
+    }
+
+    Category.findAll(queryOptions)
+        .then(categories => {
+            if (page !== null && limit !== null) {
+                res.status(200).send({
+                    page: page,
+                    limit: limit,
+                    categories: categories
+                });
+            } else {
+                // backward compatible response
+                res.status(200).send(categories);
+            }
+        }).catch(err => {
+            res.status(500).send({
+                message: "Some Internal error while fetching all the categories"
+            })
         })
-    })
 }
 
 /**

@@ -38,7 +38,7 @@ exports.create = (req, res) => {
 }
 
 /**
- * Get a list of all the products
+ * Get a list of all the products with optional pagination while keeping backward compatibility
  */
 exports.findAll = (req, res) => {
 
@@ -46,50 +46,61 @@ exports.findAll = (req, res) => {
     let productName = req.query.name;
     let minCost = req.query.minCost;
     let maxCost = req.query.maxCost;
-    let promise;
-    if (productName) {
-        promise = Product.findAll({
-            where: {
-                name: productName
-            }
-        });
-    } else if (minCost && maxCost) {
+    let page = parseInt(req.query.page, 10);
+    let limit = parseInt(req.query.limit, 10);
 
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost,
-                    [Op.lte]: maxCost
-                }
-            }
-        });
-    }else if(minCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.gte]: minCost
-                }
-            }
-        });
-    }else if(maxCost){
-        promise = Product.findAll({
-            where: {
-                cost: {
-                    [Op.lte]: maxCost
-                }
-            }
-        });
+    if (isNaN(page) || page <= 0) {
+        page = null;
     }
-    else {
-        promise = Product.findAll();
+    if (isNaN(limit) || limit <= 0) {
+        limit = null;
     }
-    promise.then(products => {
-        res.status(200).send(products);
-    }).catch(err => {
-        res.status(500).send({
-            message: "Some Internal error while fetching all the products"
+
+    let whereCondition = {};
+
+    if (productName) {
+        whereCondition.name = productName;
+    } else if (minCost && maxCost) {
+        whereCondition.cost = {
+            [Op.gte]: minCost,
+            [Op.lte]: maxCost
+        };
+    } else if (minCost) {
+        whereCondition.cost = {
+            [Op.gte]: minCost
+        };
+    } else if (maxCost) {
+        whereCondition.cost = {
+            [Op.lte]: maxCost
+        };
+    }
+
+    let queryOptions = {
+        where: whereCondition
+    };
+
+    if (page !== null && limit !== null) {
+        queryOptions.offset = (page - 1) * limit;
+        queryOptions.limit = limit;
+    }
+
+    Product.findAll(queryOptions)
+        .then(products => {
+            if (page !== null && limit !== null) {
+                res.status(200).send({
+                    page: page,
+                    limit: limit,
+                    products: products
+                });
+            } else {
+                // backward compatible response
+                res.status(200).send(products);
+            }
+        }).catch(err => {
+            res.status(500).send({
+                message: "Some Internal error while fetching all the products"
+            })
         })
-    })
 }
 
 /**
@@ -183,5 +194,3 @@ exports.getProductsUnderCategory = (req, res) => {
     })
 
 }
-
-
